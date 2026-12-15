@@ -1,0 +1,9 @@
+[submodule "janeway"]
+	path = janeway
+	url = https://github.com/Barak-Horowitz/Janeway-S3E-Integration.git
+[submodule "janeway-ros"]
+	path = janeway-ros
+	url = https://github.com/Barak-Horowitz/Janeway_ROS_Nodes.git
+[submodule "envs/lab"]
+	path = envs/lab
+	url = https://github.com/Barak-Horowitz/CLAIR-LAB-JANEWAY-SIM.git
