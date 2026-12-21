@@ -22,6 +22,7 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       LAB_SCENE: ${LAB_SCENE:-all_on_table}
       LAB_GUI: ${LAB_GUI:-false}
+      FULLY_OBSERVABLE_STATE: ${FULLY_OBSERVABLE_STATE:-true}
       # graphics too: Gazebo renders the cameras through EGL on the GPU
       NVIDIA_DRIVER_CAPABILITIES: all
     volumes:
