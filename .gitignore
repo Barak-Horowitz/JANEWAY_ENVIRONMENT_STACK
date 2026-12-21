@@ -1,0 +1,2 @@
+# Secrets read by docker compose (HF_TOKEN for SAM 3): never commit
+.env

@@ -1,0 +1,19 @@
+# Laptop override for envs/lab.compose.yml (WSL2 with WSLg, no NVIDIA GPU):
+#   - no GPU reservation;
+#   - software OpenGL (Mesa) for Gazebo's rendering;
+#   - the WSLg display, for the Gazebo window with LAB_GUI=true.
+# SAM 3 then runs on the CPU, and the cell is slower: for wiring checks only.
+#
+#   LAB_GUI=true docker compose --project-directory . -f envs/lab.compose.yml -f envs/lab.laptop.compose.yml up
+
+services:
+  env:
+    deploy: !reset {}
+    environment:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      DISPLAY: ${DISPLAY:-:0}
+      WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-wayland-0}
+      XDG_RUNTIME_DIR: /mnt/wslg/runtime-dir
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - /mnt/wslg:/mnt/wslg

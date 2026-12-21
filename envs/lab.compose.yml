@@ -1,0 +1,40 @@
+# Container 3, the lab environment (envs/lab, docker/Dockerfile there):
+# the Gazebo cell, MoveIt and the skill server (/lab_skills/execute).
+#
+# Alone, in the stack's top directory:
+#   docker compose --project-directory . -f envs/lab.compose.yml up --build
+# On the laptop (no NVIDIA GPU), add  -f envs/lab.laptop.compose.yml
+#
+# Paths are relative to the project directory, the stack's top directory
+# (also when compose.yml comes first). HF_TOKEN comes from the shell or from
+# the stack's .env (git-ignored): HF_TOKEN=hf_...
+
+services:
+  env:
+    build:
+      context: ./envs/lab
+      dockerfile: docker/Dockerfile
+    image: janeway-env-lab
+    init: true                 # reaps the processes ros2 launch and Gazebo leave behind
+    shm_size: 2gb              # Fast DDS passes the camera images through shared memory
+    environment:
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      HF_TOKEN: ${HF_TOKEN:-}
+      LAB_SCENE: ${LAB_SCENE:-all_on_table}
+      LAB_GUI: ${LAB_GUI:-false}
+      # graphics too: Gazebo renders the cameras through EGL on the GPU
+      NVIDIA_DRIVER_CAPABILITIES: all
+    volumes:
+      - hf_cache:/root/.cache/huggingface     # SAM 3's weights (3.4 GB), downloaded once
+    ports:
+      - "8080:8080"            # web_video_server: the cameras in a browser
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  hf_cache:
