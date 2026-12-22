@@ -1,0 +1,35 @@
+# Container 1, the Task Executive (eaas), and container 2, the Task Executive
+# ROS Translator (janeway_ros). Add an environment's compose file for
+# container 3; in the stack's top directory:
+#   docker compose -f compose.yml -f envs/lab.compose.yml up --build
+# On the laptop (no NVIDIA GPU), add  -f envs/lab.laptop.compose.yml
+#
+# janeway_ros reaches eaas by its service name; ROS between janeway_ros and the
+# environment needs the same ROS_DOMAIN_ID and no host networking.
+
+services:
+  eaas:
+    build: ./janeway
+    image: eaas
+    environment:
+      ENABLE_ORACLE: "0"       # the state and the uncontrollable ends come from janeway_ros
+      AGENT_MODE: forward      # commands go out to the robot adapter
+    ports:
+      - "8000:8000"            # HTTP API (/execute-pddl, /violations)
+      - "9004:9004"            # plan visualization
+    volumes:
+      - ./janeway/generated_plans:/app/generated_plans
+
+  janeway_ros:
+    build: ./janeway-ros
+    image: janeway-ros
+    depends_on:
+      - eaas
+    environment:
+      JANEWAY_HOST: eaas
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      FASTRTPS_DEFAULT_PROFILES_FILE: /ros_common/fastdds_udp.xml
+    volumes:
+      - ./ros_common:/ros_common:ro
+    ports:
+      - "8090:8090"            # belief_view: belief vs truth
