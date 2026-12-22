@@ -9,8 +9,7 @@
 #   --no-view  only start the stack
 #
 # lazydocker (github.com/jesseduffield/lazydocker) shows the containers, their logs, CPU and
-# memory; q quits it and leaves the stack running. To stop the stack:
-#   docker compose -f compose.yml -f envs/<env>.compose.yml down
+# memory; q quits it and leaves the stack running. To stop the stack: scripts/down.sh
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

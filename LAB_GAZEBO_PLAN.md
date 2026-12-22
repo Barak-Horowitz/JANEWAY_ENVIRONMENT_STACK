@@ -56,7 +56,7 @@ images is the next milestone; the S3E source isn't chosen yet.
 | **janeway** | container 1 | Kirk, pykirk, robust-execution, server.py, Dockerfile | exists; `ros_bridge/` and `s3e_ros/` move out (below) |
 | **janeway-ros** (new) | container 2 | `ros_bridge`, `s3e_ros`, `robot_adapter` (new), `lab_skills_msgs` (the 2 ↔ 3 contract), Dockerfile, launch | new; created from janeway's two folders, keeping their git history |
 | **physAI-arm-ex fork** | container 3 | the lab code (upstream's `solution` branch, which is the fork's `main`) plus `docker/Dockerfile`, `docker/start.sh`, `src/lab_truth/` (gazebo_truth_node), `janeway_task/` (the PDDL domain, problems and plans) | user's fork of the lab repo |
-| **janeway-stack** (new) | — | the three repos as submodules, the compose files, `ros_common/fastdds_udp.xml`, `scripts/up.sh`, the contracts doc, this plan | new |
+| **janeway-stack** (new) | — | the three repos as submodules, the compose files, `ros_common/fastdds_udp.xml`, `scripts/` (up, send_plan, down), the contracts doc, this plan | new |
 
 The names above are short names. The GitHub repos (github.com/Barak-Horowitz/…) are:
 janeway = `Janeway-S3E-Integration`, janeway-ros = `Janeway_ROS_Nodes`,
@@ -70,8 +70,9 @@ envs/lab/                submodule → physAI-arm-ex fork → container 3
 compose.yml              services eaas (build: ./janeway) and janeway_ros (build: ./janeway-ros)
 envs/lab.compose.yml     service env (build: ./envs/lab, dockerfile docker/Dockerfile)
 ros_common/fastdds_udp.xml
-scripts/up.sh            docker compose -f compose.yml -f envs/<env>.compose.yml up
-scripts/submit.sh        POST envs/<env>/janeway_task/<problem> to :8000/execute-pddl
+scripts/up.sh            docker compose -f compose.yml -f envs/<env>.compose.yml up, then lazydocker
+scripts/send_plan.sh     POST a <task>_plan.txt, its problem and domain to :8000/execute-pddl
+scripts/down.sh          docker compose down, the environment's container included
 CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) and contract 2 ↔ 3
 ```
 - **Getting started anywhere** is `git clone --recursive <stack>`, then `scripts/up.sh lab`.
@@ -263,7 +264,7 @@ CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) an
 
 ### 6. End to end
 - `scripts/up.sh lab`.
-- `scripts/submit.sh lab two_blocks` submits the env's task through `POST :8000/execute-pddl`.
+- `scripts/send_plan.sh envs/lab/janeway_task/two_blocks_plan.txt` submits the env's task through `POST :8000/execute-pddl`.
 
 ### 7. Clean-up in janeway
 - Delete `ros_bridge/` and `s3e_ros/` from janeway, and update its docs, as described under
