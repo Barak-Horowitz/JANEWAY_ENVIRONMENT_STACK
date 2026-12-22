@@ -37,7 +37,9 @@ images is the next milestone; the S3E source isn't chosen yet.
   - **`/sim/truth`** `{time, state: {var: value}}`, in simulation only.
     - Variable names follow Janeway's convention `<object>.<predicate>` (pddl_to_sp), e.g.
       `red-block.on-table: true`.
-    - The environment publishes every fact it knows. It never reads Janeway's plan.
+    - The variables to publish come from the plan's `features` on the latched `/eaas/plan`.
+      This is the one place the environment reads the plan, in simulation only: a real cell
+      has no truth to publish.
 - **Where code lives:** anything that only works with one environment goes in that
   environment's repo and container. `robot_adapter_node` is generic.
 - **The PDDL task belongs to the environment.** The adapter's `(pick-up red-block)` and the truth
@@ -141,16 +143,17 @@ CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) an
 - **pddl_to_sp names a variable `<arg0>.<pred>`** (`pddl_to_sp/src/populate.py:66-90`).
   - Predicates with one argument become booleans.
   - **It skips predicates with no argument**, so the lab's `(robot-gripper-empty)` would get no variable.
-  - The user's durative domain must give it an argument (e.g. `?r - robot`), or pddl_to_sp must
-    change. Either way, the truth node's name for it follows that choice (a config parameter).
+  - So the durative domain gives it an argument: `(robot-gripper-empty ?r - robot)`, with one
+    `ur5e - robot` object, which gives `ur5e.robot-gripper-empty`. pddl_to_sp is unchanged.
 - **`robot_sim_node`** (`s3e_ros/s3e_ros/robot_sim_node.py`) is the pattern for the adapter:
   act on `command` only, and confirm on `/eaas/execution_reports`.
 - **`s3e_node` and `belief_view` already read `/sim/truth`.**
 - **`s3e_ros/launch/sim.launch.py` always starts `world_sim`,** so container 2 needs a launch without it.
 - **Container 2 builds on Humble:**
   - `ros_bridge` and `s3e_ros` use only `websockets.connect`/`ConnectionClosed`, `aiohttp.ClientSession`/`ClientTimeout`, `np.random.default_rng`, `np.array` and `np.exp`;
-  - all of these exist in Ubuntu 22.04's packages (websockets 9.1, aiohttp 3.8, numpy 1.21);
-  - no Python 3.11+ features. Not yet built, though.
+  - aiohttp and numpy come from Ubuntu 22.04's packages (aiohttp 3.8, numpy 1.21);
+  - websockets comes from pip (13.1): Ubuntu's 9.1 fails on Python 3.10 (`the *loop* parameter was removed from Lock()`);
+  - no Python 3.11+ features.
 - **janeway's `docker-compose.yml`** doesn't pass `AGENT_MODE` through. The stack's compose
   file sets it itself.
 - **Times:** everything stays wall-clock (`time.time()`).
@@ -210,17 +213,26 @@ CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) an
 
 ### 4. `gazebo_truth_node` (lab fork, `src/lab_truth`)
 - Run `SimTruth` on its own node, in a worker thread.
-- **Turn facts into `<object>.<predicate>` booleans** for every item in `config/items.yaml`:
-  - `on-table`, `in-basket` and `robot-gripping` are true when the fact holds, false otherwise;
-  - the gripper-empty variable's name comes from a parameter, set to match step 3.
-- Publish `/sim/truth` on change and at a fixed period.
+- **The variables come from the plan's `features` on the latched `/eaas/plan`** (simulation only,
+  the one place the environment reads the plan; no predicate is hardcoded).
+  - A boolean `<object>.<predicate>` is true when `(predicate object)` holds, or the argument-less
+    `(predicate)`: `(robot-gripper-empty)` gives `ur5e.robot-gripper-empty`.
+  - A multi-valued one is the value `v` of `(predicate object v)`, else false.
+- Publish `/sim/truth` on change and at least every second.
+- **The switch:** the env var `FULLY_OBSERVABLE_STATE`. `start.sh` defaults it to false; the stack's
+  compose file sets it to true.
 - `/sim/disturb` isn't supported. To disturb, move objects in Gazebo (`ign service … set_pose`).
 - **Check:** `ros2 topic echo /sim/truth` shows `red-block.on-table: true`. After the
   hand-sent pick-up, it shows `red-block.robot-gripping: true`. No Janeway is needed for this.
 
 ### 5. Container 2: Janeway's ROS side (janeway-ros)
 - **The new package `robot_adapter`**, with `robot_adapter_node` (replaces `robot_sim_node`):
-  - **A synthetic event** (`start`, `end`, `end-goal`, `activity_name` null): confirm it at once.
+  - **It reads the plan** (the latched `/eaas/plan`, `s3e_ros.plan_model`): a command is an
+    action's start or end only if the plan lists it as one. Janeway broadcasts the plan before
+    it dispatches. A command before any plan is logged at ERROR and not confirmed.
+  - **A synthetic event** (`start`, `end`, `end-goal`; any command the plan doesn't list as an
+    action's start or end): confirm it at once. `activity_name` doesn't separate them: `start`
+    has none, but `end` and `end-goal` carry `GLOBAL_GOAL`.
   - **An action's `_start`:**
     1. Build `(<activity_name lower-case> <item arg>)`. Which argument is the item comes from
        config; check the executive's parser for case.
@@ -230,8 +242,9 @@ CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) an
   - **The result:** log it, and publish it on `/robot_adapter/results` (debug).
   - **A goal that is rejected or fails:** log it at ERROR. Nothing is sent to Janeway yet.
   - **No action server:** log it and keep waiting; don't crash.
-- **`Dockerfile`:** `FROM ros:humble-ros-base`, plus `python3-websockets`, `python3-aiohttp` and
-  `python3-numpy`. Then `colcon build` of `ros_bridge`, `s3e_ros`, `robot_adapter` and `lab_skills_msgs`.
+- **`Dockerfile`:** `FROM ros:humble-ros-base`, plus `python3-aiohttp`, `python3-numpy` and
+  websockets from pip (see "Container 2 builds on Humble"). Then `colcon build` of `ros_bridge`,
+  `s3e_ros`, `robot_adapter` and `lab_skills_msgs`.
 - **`launch/janeway_ros.launch.py`:** the bridge, with URLs from the env var `JANEWAY_HOST`
   (default `eaas`), plus `robot_adapter_node`, `s3e_node` and `belief_view`.
   - `s3e_node` and `belief_view` reuse their sections of `s3e_ros/config/sim.yaml`.
@@ -239,8 +252,11 @@ CONTRACTS.md             contract 1 ↔ 2 (points at janeway's INTERFACES.md) an
 - **`compose.yml` (stack):**
   - eaas with `ENABLE_ORACLE=0` and `AGENT_MODE=forward`, and the ports for you;
   - janeway_ros with port 8090 published;
-  - `ros_common/fastdds_udp.xml` mounted into both ROS containers, with
-    `FASTRTPS_DEFAULT_PROFILES_FILE` pointing at it, and the same `ROS_DOMAIN_ID` in both.
+  - `ros_common/fastdds_udp.xml` (UDP only) mounted into janeway_ros, with
+    `FASTRTPS_DEFAULT_PROFILES_FILE` pointing at it, and the same `ROS_DOMAIN_ID` as the env.
+  - Container 2 only: its traffic is small JSON, and being UDP-only it makes all traffic
+    between containers 2 and 3 UDP, whatever the networking. The env keeps shared memory for
+    its own camera images (the fixed camera: 1280×720 RGB at 5 Hz).
 - **Check:** the bridge logs `WebSocket connected`. From container 2,
   `ros2 action list` shows `/lab_skills/execute` (container 3), and `ros2 topic echo /sim/truth`
   prints data, so ROS works across the containers.
